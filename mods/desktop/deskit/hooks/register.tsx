@@ -36,7 +36,7 @@ const OLD_PANE = 'deskit-templates'
 // ---- Theme -----------------------------------------------------------------
 
 // Your message bubbles: a bright orange from the send button's (#D97757).
-export const ORANGE = '#8A4219'
+export const ORANGE = '#A3501F'
 // The message box: near black, a step off the page's pure black.
 export const BOX = '#0C0C0C'
 // The ↑ (send) and ☰ (templates) buttons.
