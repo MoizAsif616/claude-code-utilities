@@ -1,6 +1,6 @@
 import { expect, test } from 'claude-code/testing'
 
-import { BOX, LOOK, ORANGE, jetBlack, remainderAfter, withTemplate } from '../hooks/register'
+import { BOX, BOX_LIGHT, LOOK, LOOK_LIGHT, ORANGE, jetBlack, paperWhite, remainderAfter, withTemplate } from '../hooks/register'
 
 const BAND = {
   plugin: 'deskit',
@@ -50,6 +50,14 @@ test('Jet Black is black, with orange bubbles, and Desktop paints it', () => {
   expect(LOOK.overrideColorScheme).toBe('dark')
   const unpainted = jetBlack.problems.filter(line => line.startsWith("Desktop won't paint"))
   expect(unpainted).toEqual([])
+})
+
+test('Paper White is light, with the same orange bubbles, and Desktop paints it', () => {
+  expect(LOOK_LIGHT.style?.UserMessage).toEqual(LOOK.style?.UserMessage)
+  expect(LOOK_LIGHT.overrideColorScheme).toBe('light')
+  expect(LOOK_LIGHT.colors?.inputs?.light?.['bg-user-message']).toBe(ORANGE)
+  expect(BOX_LIGHT).toBe('#FFFFFF')
+  expect(paperWhite.problems.filter(line => line.startsWith("Desktop won't paint"))).toEqual([])
 })
 
 test('by default the deck draws under the message box, not above it', async ($, on) => {

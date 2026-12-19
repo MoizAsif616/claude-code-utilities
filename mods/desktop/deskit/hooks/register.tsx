@@ -8,12 +8,14 @@ import { makeColors } from './make-colors.js'
 // else. In a session the desktop app did not start (the terminal, VS Code,
 // mobile) every hook passes straight through and no timer runs.
 //
-// - The Jet Black theme: a pure black page, with the message box and your
-//   message bubbles in a dim orange.
+// - Two themes, both with orange message bubbles: Jet Black (a pure black
+//   page, a near-black message box) and Paper White (a soft white page, a
+//   white message box).
 // - The deck: the context window's fill and the prompt cache's warmth. It
 //   draws in the footer under the message box, or, with /deskit-deck above,
 //   as two outlined pills above it.
-// - /deskit on|off pauses the whole mod; /deskit-theme on|off the theme alone.
+// - /deskit on|off pauses the whole mod; /deskit-theme dark|light|off picks
+//   the theme or turns it off (on brings back the last one picked).
 // - Under the box: ☰ opens the Templates pop-up above the message box (a click
 //   puts a saved prompt in the box), and ↑ sends what the box holds.
 
@@ -22,7 +24,7 @@ const cacheAtom = atom({ plugin: 'deskit', key: 'cache' } as const, { touchedAt:
 const clockAtom = atom({ plugin: 'deskit', key: 'clock' } as const, { now: 0 } as Clock)
 const placeAtom = atom({ plugin: 'deskit', key: 'place' } as const, 'below' as Place)
 const PLACE_KEY = 'place'
-const switchesAtom = atom({ plugin: 'deskit', key: 'switches' } as const, { mod: true, theme: true } as Switches)
+const switchesAtom = atom({ plugin: 'deskit', key: 'switches' } as const, { mod: true, theme: true, look: 'dark' } as Switches)
 const SWITCHES_KEY = 'switches'
 // Saved prompts, newest last, and what the panel's field holds.
 const templatesAtom = atom({ plugin: 'deskit', key: 'templates' } as const, [] as string[])
@@ -39,8 +41,12 @@ const OLD_PANE = 'deskit-templates'
 export const ORANGE = '#A3501F'
 // The message box: near black, a step off the page's pure black.
 export const BOX = '#0C0C0C'
-// The ↑ (send) and ☰ (templates) buttons.
-const BUTTON_COLOR = '#FFFFFF'
+// Paper White: the page a soft white, the message box pure white.
+export const PAGE_LIGHT = '#F7F7F7'
+export const BOX_LIGHT = '#FFFFFF'
+// The ↑ (send) and ☰ (templates) buttons and the deck's dash: white on Jet
+// Black (and with the theme off, as before), black on Paper White.
+let buttonColor = '#FFFFFF'
 
 export const jetBlack = makeColors({
   label: 'Jet Black',
@@ -64,37 +70,68 @@ export const jetBlack = makeColors({
   },
 })
 
-// Your message bubbles: their own colour, and a style rule as well, in case
-// the app reads one and not the other.
-export const LOOK: ThemeSetArgs = {
-  colors: {
-    ...jetBlack.theme,
-    inputs: {
-      ...jetBlack.theme.inputs,
-      dark: {
-        ...(jetBlack.theme.inputs?.dark ?? {}),
-        'bg-user-message': ORANGE,
-        'text-user-message': '#FFFFFF',
+export const paperWhite = makeColors({
+  label: 'Paper White',
+  id: 'deskit-paper-white',
+  only: 'light',
+  light: {
+    gray: {
+      anchors: {
+        // The page and sidebar a soft white; the message box, menus and
+        // panels pure white.
+        'surface-0': PAGE_LIGHT,
+        'surface-1': PAGE_LIGHT,
+        'surface-2': BOX_LIGHT,
+        'surface-3': BOX_LIGHT,
+        'text-primary': '#111111',
+        'text-secondary': '#3d3d3d',
+        'text-muted': '#6b6b6b',
       },
     },
   },
-  overrideColorScheme: 'dark',
-  style: { UserMessage: { backgroundColor: ORANGE, color: '#FFFFFF', fontWeight: 'medium', radius: 22 } },
+})
+
+const BUBBLE = { backgroundColor: ORANGE, color: '#FFFFFF', fontWeight: 'medium', radius: 22 } as const
+
+// Your message bubbles: their own colour, and a style rule as well, in case
+// the app reads one and not the other.
+function withBubbles(made: ReturnType<typeof makeColors>, mode: 'dark' | 'light'): ThemeSetArgs {
+  return {
+    colors: {
+      ...made.theme,
+      inputs: {
+        ...made.theme.inputs,
+        [mode]: {
+          ...(made.theme.inputs?.[mode] ?? {}),
+          'bg-user-message': ORANGE,
+          'text-user-message': '#FFFFFF',
+        },
+      },
+    } as ThemeSetArgs['colors'],
+    overrideColorScheme: mode,
+    style: { UserMessage: BUBBLE },
+  }
 }
+
+export const LOOK: ThemeSetArgs = withBubbles(jetBlack, 'dark')
+export const LOOK_LIGHT: ThemeSetArgs = withBubbles(paperWhite, 'light')
+const LOOKS = { dark: { made: jetBlack, set: LOOK, name: 'Jet Black' }, light: { made: paperWhite, set: LOOK_LIGHT, name: 'Paper White' } }
 
 // Sets the look while the mod and its theme are on, else clears it; says so
 // in a toast when the app does not draw it.
 let isLookSet = false
 async function setLook($: EngineInterface): Promise<void> {
   isLookSet = true
-  const { mod, theme } = await read($, switchesAtom)
+  const { mod, theme, look } = await read($, switchesAtom)
+  buttonColor = mod && theme && look === 'light' ? '#000000' : '#FFFFFF'
   if (!mod || !theme) {
     await $.theme.clear()
     return
   }
-  const unpainted = jetBlack.problems.find(line => line.startsWith("Desktop won't paint"))
+  const chosen = LOOKS[look]
+  const unpainted = chosen.made.problems.find(line => line.startsWith("Desktop won't paint"))
   if (unpainted !== undefined) $.ui.toast(`deskit: ${unpainted}`)
-  const set = await $.theme.set(LOOK)
+  const set = await $.theme.set(chosen.set)
   if (!set.isDrawn) $.ui.toast(`deskit: theme not drawn: ${set.reason}`)
 }
 
@@ -369,14 +406,14 @@ export const register: Register = (on, options) => {
     if (!(await onDesktop($))) return next(e)
     await safely(async () => {
       const held = (await $.store.get(SWITCHES_KEY)) as Partial<Switches> | undefined
-      await update($, switchesAtom, () => ({ mod: held?.mod !== false, theme: held?.theme !== false }))
+      await update($, switchesAtom, () => ({ mod: held?.mod !== false, theme: held?.theme !== false, look: held?.look === 'light' ? 'light' : 'dark' }))
     })
     await safely(() => setLook($))
     await safely(() =>
       $.command.register({ name: 'deskit', description: 'Turn the deskit mod (theme and deck) on or off', argumentHint: '[on | off]' }),
     )
     await safely(() =>
-      $.command.register({ name: 'deskit-theme', description: 'Turn the Jet Black theme on or off', argumentHint: '[on | off]' }),
+      $.command.register({ name: 'deskit-theme', description: 'Pick the deskit theme: dark (Jet Black), light (Paper White), or off', argumentHint: '[dark | light | on | off]' }),
     )
     await safely(() => $.ui.close({ id: OLD_PANE }))
     await safely(async () => {
@@ -475,12 +512,16 @@ export const register: Register = (on, options) => {
   })
 
   on('command.run', { command: 'deskit-theme' }, async ($, e) => {
-    const theme = toggle(e.args.trim().toLowerCase(), (await read($, switchesAtom)).theme)
-    await update($, switchesAtom, s => ({ ...s, theme }))
+    const arg = e.args.trim().toLowerCase()
+    const held = await read($, switchesAtom)
+    const look = arg === 'light' || arg === 'white' ? 'light' : arg === 'dark' || arg === 'black' ? 'dark' : held.look
+    const theme = arg === 'light' || arg === 'white' || arg === 'dark' || arg === 'black' ? true : toggle(arg, held.theme)
+    await update($, switchesAtom, s => ({ ...s, theme, look }))
     await $.store.set(SWITCHES_KEY, await read($, switchesAtom))
     await safely(() => setLook($))
     const { mod } = await read($, switchesAtom)
-    return { text: `Jet Black theme ${theme ? 'on' : 'off'}.${theme && !mod ? ' deskit is off: /deskit on to see it.' : ''}` }
+    if (!theme) return { text: 'deskit theme off: the app\'s own theme until /deskit-theme dark or light.' }
+    return { text: `${LOOKS[look].name} theme on.${!mod ? ' deskit is off: /deskit on to see it.' : ''}` }
   })
 
   on('command.run', { command: 'deskit-deck' }, async ($, e) => {
@@ -517,12 +558,12 @@ export const register: Register = (on, options) => {
             they stand: so both sit at the left, ↑ then ☰. Each holds its glyph
             alone, so it sits centred in the app's box. */}
         <Button key="send" plain onPress={() => void safely(() => sendDraft($))}>
-          <Text key="arrow" color={BUTTON_COLOR} bold>
+          <Text key="arrow" color={buttonColor} bold>
             ↑
           </Text>
         </Button>
         <Button key="templates" plain onPress={() => void safely(() => togglePopup($))}>
-          <Text key="menu" color={BUTTON_COLOR} bold size="heading">
+          <Text key="menu" color={buttonColor} bold size="heading">
             ☰
           </Text>
         </Button>
@@ -533,7 +574,7 @@ export const register: Register = (on, options) => {
           <Text key="percent" color={ctxColor} bold>
             {usage.context === null ? '–' : `${Math.round(usage.context)}%`}
           </Text>
-          <Text key="dash" color="#FFFFFF">
+          <Text key="dash" color={buttonColor}>
             {`${SPACE}-${SPACE}`}
           </Text>
           <Text key="time" color={isWarm ? cacheColor(remaining) : COLD} bold={isWarm}>
@@ -566,7 +607,7 @@ export const register: Register = (on, options) => {
     const popup = (await read($, popupAtom)) ? await templatesView($, e) : null
     const send = (
       <Button key="send" plain onPress={() => void safely(() => sendDraft($))}>
-        <Text key="arrow" color={BUTTON_COLOR} bold>
+        <Text key="arrow" color={buttonColor} bold>
           ↑
         </Text>
       </Button>
@@ -574,7 +615,7 @@ export const register: Register = (on, options) => {
     if ((await read($, placeAtom)) !== 'above') return popup ?? next(e)
     const menu = (
       <Button key="templates" plain onPress={() => void safely(() => togglePopup($))}>
-        <Text key="menu" color={BUTTON_COLOR} bold>
+        <Text key="menu" color={buttonColor} bold>
           ☰
         </Text>
       </Button>

@@ -8,8 +8,9 @@ export type Clock = { now: number }
 
 // Where the deck draws: in the footer under the message box, or above it.
 export type Place = 'below' | 'above'
-// Whether the whole mod, and its theme, are on.
-export type Switches = { mod: boolean; theme: boolean }
+// Whether the whole mod, and its theme, are on, and which theme: Jet Black
+// (dark) or Paper White (light).
+export type Switches = { mod: boolean; theme: boolean; look: 'dark' | 'light' }
 
 declare module 'claude-code' {
   interface PluginState {

@@ -2,7 +2,9 @@
 
 A Claude Code mod for the **desktop app only** (it does nothing in the terminal, VS Code or mobile).
 
-- **Jet Black theme**: a pure black page, orange message bubbles with white text, a near-black message box.
+- **Two themes**, both with rounded orange message bubbles and white text:
+  - **Jet Black** (dark): a pure black page and a near-black message box.
+  - **Paper White** (light): a soft white page and a white message box.
 - **Under the message box**: the context window's fill and the prompt cache's time left, coloured as they rise or run down.
 - **↑ button**: sends what is in the message box as your message, leaving dictation running.
 - **☰ button**: opens your saved prompt templates above the message box; a click puts one in the box.
@@ -10,7 +12,7 @@ A Claude Code mod for the **desktop app only** (it does nothing in the terminal,
 ## Commands
 
 - `/deskit on|off` turns the whole mod on or off.
-- `/deskit-theme on|off` turns the theme on or off.
+- `/deskit-theme dark|light|off` picks Jet Black or Paper White, or turns the theme off; `on` brings back the last one picked.
 - `/deskit-deck above|below` moves the readings above or below the message box.
 - `/deskit-templates` opens or closes the templates.
 
