@@ -12,6 +12,7 @@ another. They are sorted by where they run:
 | Mod | Runs in | Its job |
 | --- | --- | --- |
 | `mods/desktop/statusdeck` | Desktop app | Live stats: a status band above the prompt in the desktop app |
+| `mods/desktop/deskit` | Desktop app | Jet Black theme, context and cache readings, a send button and saved prompt templates |
 | `mods/cli/prettier` | CLI | The layout and colours of the whole chat: prompts, replies, code, tool rows, the spinner |
 | `mods/cli/hark` | CLI | Voice input: speak your prompt, transcribed on your own computer |
 
@@ -40,6 +41,7 @@ Add-Content $PROFILE '$env:CLAUDE_CODE_PLUGIN_DIRS = "$env:USERPROFILE\.claude\m
 # Desktop mods: installed as plugins from the mods/desktop marketplace
 claude plugin marketplace add .\claude-code-utilities\mods\desktop
 claude plugin install statusdeck@claude-code-utilities --scope user
+claude plugin install deskit@claude-code-utilities --scope user
 ```
 
 Open a new PowerShell window before starting `claude`, and check the variable:
@@ -60,6 +62,7 @@ cp -r claude-code-utilities/mods/cli/* ~/.claude/mods/
 echo 'export CLAUDE_CODE_PLUGIN_DIRS="$HOME/.claude/mods/prettier:$HOME/.claude/mods/hark"' >> ~/.bashrc
 claude plugin marketplace add ./claude-code-utilities/mods/desktop
 claude plugin install statusdeck@claude-code-utilities --scope user
+claude plugin install deskit@claude-code-utilities --scope user
 ```
 
 Open a new shell (or `source ~/.bashrc`) before starting `claude`.
@@ -73,6 +76,7 @@ cp -R claude-code-utilities/mods/cli/* ~/.claude/mods/
 echo 'export CLAUDE_CODE_PLUGIN_DIRS="$HOME/.claude/mods/prettier:$HOME/.claude/mods/hark"' >> ~/.zshrc
 claude plugin marketplace add ./claude-code-utilities/mods/desktop
 claude plugin install statusdeck@claude-code-utilities --scope user
+claude plugin install deskit@claude-code-utilities --scope user
 ```
 
 Open a new shell (or `source ~/.zshrc`) before starting `claude`.
@@ -116,6 +120,41 @@ The cache lifetime (`1h` on a Claude subscription, `5m` with an API key) is a pl
 `/plugin configure statusdeck@claude-code-utilities` in a terminal session.
 
 statusdeck doesn't draw the spinner; prettier does.
+
+## deskit
+
+A desktop-app mod that does nothing in the terminal, VS Code or mobile. It replaces statusdeck and
+the theme-pack themes: turn statusdeck off if you use deskit, or both draw.
+
+- **Jet Black theme:** a pure black page, orange message bubbles with white medium-weight text, and a
+  near-black message box.
+- **Readings under the message box:** the context window's fill and the prompt cache's time left,
+  like `32% - 60m`. Each changes colour as it rises or runs down, and the cache shows `cold` once
+  it has expired.
+- **↑ button:** sends what is in the message box as your own message and empties the box, leaving
+  the app's dictation running. Words dictated after the press stay in the box for the next send.
+- **☰ button:** opens your saved prompt templates just above the message box. A click puts one in
+  the box (slash commands included); add new ones in the field at the top, ✕ removes one.
+
+The desktop app draws the buttons in that row first, ahead of the readings, and gives each a small
+box of its own; a mod can't change either.
+
+### Commands
+
+| Command | What it does |
+| --- | --- |
+| `/deskit on\|off` | Turns the whole mod on or off |
+| `/deskit-theme on\|off` | Turns the Jet Black theme on or off |
+| `/deskit-deck above\|below` | Moves the readings above or below the message box |
+| `/deskit-templates` | Opens or closes the templates |
+
+Each command with nothing after it switches between the two. What you choose, and your templates,
+are kept across sessions.
+
+### Option
+
+`cacheTtl`: how long the prompt cache stays warm, `1h` (the default, a Claude subscription) or `5m`
+(an API key). Set it with `/plugin configure deskit@claude-code-utilities` in a terminal session.
 
 ## prettier
 

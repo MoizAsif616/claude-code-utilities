@@ -1,8 +1,19 @@
 {
   "name": "claude-code-utilities",
-  "owner": { "name": "Moiz Asif" },
+  "owner": {
+    "name": "Moiz Asif"
+  },
   "description": "Mods for the Claude Code desktop app",
   "plugins": [
-    { "name": "statusdeck", "source": "./statusdeck", "description": "Status band in the desktop app" }
+    {
+      "name": "statusdeck",
+      "source": "./statusdeck",
+      "description": "Status band in the desktop app"
+    },
+    {
+      "name": "deskit",
+      "source": "./deskit",
+      "description": "Jet Black theme, context and cache readings, a send button and prompt templates in the desktop app"
+    }
   ]
 }
