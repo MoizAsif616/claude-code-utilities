@@ -79,7 +79,7 @@ export const LOOK: ThemeSetArgs = {
     },
   },
   overrideColorScheme: 'dark',
-  style: { UserMessage: { backgroundColor: ORANGE, color: '#FFFFFF', fontWeight: 'medium' } },
+  style: { UserMessage: { backgroundColor: ORANGE, color: '#FFFFFF', fontWeight: 'medium', radius: 22 } },
 }
 
 // Sets the look while the mod and its theme are on, else clears it; says so

@@ -44,7 +44,7 @@ test('outside the desktop app the mod stays out of the way', async ($, on) => {
 })
 
 test('Jet Black is black, with orange bubbles, and Desktop paints it', () => {
-  expect(LOOK.style?.UserMessage).toEqual({ backgroundColor: ORANGE, color: '#FFFFFF', fontWeight: 'medium' })
+  expect(LOOK.style?.UserMessage).toEqual({ backgroundColor: ORANGE, color: '#FFFFFF', fontWeight: 'medium', radius: 22 })
   expect(BOX).not.toBe(ORANGE)
   expect(LOOK.colors?.inputs?.dark?.['border']).not.toBe(ORANGE)
   expect(LOOK.overrideColorScheme).toBe('dark')
