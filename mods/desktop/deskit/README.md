@@ -2,12 +2,13 @@
 
 A Claude Code mod for the **desktop app only** (it does nothing in the terminal, VS Code or mobile).
 
-- **Two themes**, both with rounded orange message bubbles and white text:
-  - **Jet Black** (dark): a pure black page and a near-black message box.
-  - **Paper White** (light): a soft white page and a white message box.
+- **Two themes**, both with rounded orange message bubbles:
+  - **Jet Black** (dark): a pure black page, a near-black message box, bubbles #A3501F with white text.
+  - **Paper White** (light): a soft white page, a white message box, bubbles #D97757 with black text.
+  - Claude's replies: pure white text on Jet Black, pure black on Paper White, orange semibold headings, and tool-call rows tinted orange.
 - **Under the message box**: the context window's fill and the prompt cache's time left, coloured as they rise or run down.
 - **↑ button**: sends what is in the message box as your message, leaving dictation running.
-- **☰ button**: opens your saved prompt templates above the message box; a click puts one in the box.
+- **☰ button**: opens your saved prompt templates above the message box; a click sends one to Claude, and ▸ shows a long one whole.
 
 ## Commands
 

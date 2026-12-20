@@ -1,6 +1,6 @@
 import { expect, test } from 'claude-code/testing'
 
-import { BOX, BOX_LIGHT, LOOK, LOOK_LIGHT, ORANGE, jetBlack, paperWhite, remainderAfter, withTemplate } from '../hooks/register'
+import { BOX, BOX_LIGHT, LOOK, LOOK_LIGHT, ORANGE, ORANGE_LIGHT, jetBlack, paperWhite, remainderAfter, withTemplate } from '../hooks/register'
 
 const BAND = {
   plugin: 'deskit',
@@ -52,12 +52,21 @@ test('Jet Black is black, with orange bubbles, and Desktop paints it', () => {
   expect(unpainted).toEqual([])
 })
 
-test('Paper White is light, with the same orange bubbles, and Desktop paints it', () => {
-  expect(LOOK_LIGHT.style?.UserMessage).toEqual(LOOK.style?.UserMessage)
+test('Paper White is light, with send-button orange bubbles in black text, and Desktop paints it', () => {
+  expect(LOOK_LIGHT.style?.UserMessage).toEqual({ backgroundColor: '#D97757', color: '#000000', fontWeight: 'medium', radius: 22 })
   expect(LOOK_LIGHT.overrideColorScheme).toBe('light')
-  expect(LOOK_LIGHT.colors?.inputs?.light?.['bg-user-message']).toBe(ORANGE)
+  expect(LOOK_LIGHT.colors?.inputs?.light?.['bg-user-message']).toBe(ORANGE_LIGHT)
   expect(BOX_LIGHT).toBe('#FFFFFF')
   expect(paperWhite.problems.filter(line => line.startsWith("Desktop won't paint"))).toEqual([])
+})
+
+test('replies are plain, with orange headings and tinted tool rows, in both themes', () => {
+  expect(LOOK.style?.AssistantMessage).toEqual({ color: '#FFFFFF', fontWeight: 'regular', lineHeight: 24 })
+  expect(LOOK.style?.ToolUse).toEqual({ backgroundColor: '#1F120B', color: '#E8A27F', radius: 10 })
+  expect(LOOK_LIGHT.style?.ToolUse).toEqual({ backgroundColor: '#FBEDE5', color: '#A3501F', radius: 10 })
+  expect(LOOK.style?.Heading).toEqual({ color: '#D97757', fontWeight: 'semibold' })
+  expect(LOOK_LIGHT.style?.AssistantMessage).toEqual({ color: '#000000', fontWeight: 'regular', lineHeight: 24 })
+  expect(LOOK_LIGHT.style?.Heading).toEqual({ color: '#A3501F', fontWeight: 'semibold' })
 })
 
 test('by default the deck draws under the message box, not above it', async ($, on) => {
@@ -132,8 +141,9 @@ test('a template is added once, never blank', () => {
   expect(withTemplate(['/compact'], '   ')).toEqual(['/compact'])
 })
 
-test('a click on a template puts it in the message box and closes the pop-up', async ($, on) => {
+test('a click on a template sends it to Claude and leaves the message box alone', async ($, on) => {
   let box = 'old draft'
+  const sent: string[] = []
   on('clock.now', () => ({ value: 1000 }))
   on('state.get', (_, e) => {
     const key = (e as { key?: string }).key
@@ -145,9 +155,32 @@ test('a click on a template puts it in the message box and closes the pop-up', a
     box = (e as { text: string }).text
     return { isFilled: true, text: box, cursor: box.length }
   })
+  on('prompt.submit', (_, e) => {
+    const text = (e as { text: string }).text
+    sent.push(text)
+    return { text }
+  })
   const band = await $.ui.mount({ ...BAND, surface: 'desktop' })
   expect((await band.find({ type: 'Text', text: /Review this diff/ }))?.text).toBe('Review this diff for bugs')
-  await band.press({ key: 'use1' })
-  expect(box).toBe('/compact')
+  await band.press({ key: 'use0' })
+  expect(sent).toEqual(['Review this diff for bugs'])
+  expect(box).toBe('old draft')
+  await band.unmount()
+})
+
+test('a long template folds to one line and ▸ shows it whole', async ($, on) => {
+  const long = 'Explain this code step by step. '.repeat(6).trim()
+  on('clock.now', () => ({ value: 1000 }))
+  on('state.get', (_, e, next) => {
+    const key = (e as { key?: string }).key
+    if (key === 'templates') return { value: { value: ['short one', long], version: 1 } }
+    if (key === 'popup') return { value: { value: true, version: 1 } }
+    return next(e)
+  })
+  const band = await $.ui.mount({ ...BAND, surface: 'desktop' })
+  expect(await band.find({ key: 'more0' })).toBeUndefined()
+  expect((await band.find({ type: 'Text', text: /…$/ }))?.text.endsWith('…')).toBe(true)
+  await band.press({ key: 'more1' })
+  expect((await band.find({ type: 'Text', text: long }))?.text).toBe(long)
   await band.unmount()
 })

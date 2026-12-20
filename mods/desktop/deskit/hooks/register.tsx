@@ -17,7 +17,8 @@ import { makeColors } from './make-colors.js'
 // - /deskit on|off pauses the whole mod; /deskit-theme dark|light|off picks
 //   the theme or turns it off (on brings back the last one picked).
 // - Under the box: ☰ opens the Templates pop-up above the message box (a click
-//   puts a saved prompt in the box), and ↑ sends what the box holds.
+//   sends a saved prompt to Claude, ▸ shows a long one whole), and ↑ sends
+//   what the box holds.
 
 const usageAtom = atom({ plugin: 'deskit', key: 'usage' } as const, { context: null, tokens: null, window: null } as Usage)
 const cacheAtom = atom({ plugin: 'deskit', key: 'cache' } as const, { touchedAt: null } as Cache)
@@ -32,17 +33,23 @@ const draftAtom = atom({ plugin: 'deskit', key: 'draft' } as const, '')
 const TEMPLATES_KEY = 'templates'
 // Whether the Templates pop-up above the message box is open.
 const popupAtom = atom({ plugin: 'deskit', key: 'popup' } as const, false)
+// The long templates shown whole in the pop-up.
+const expandedAtom = atom({ plugin: 'deskit', key: 'expanded' } as const, [] as string[])
 // The side panel an earlier version opened, closed at start if still up.
 const OLD_PANE = 'deskit-templates'
 
 // ---- Theme -----------------------------------------------------------------
 
-// Your message bubbles: a bright orange from the send button's (#D97757).
+// Jet Black's bubbles: a darker orange than the send button's, with white text.
 export const ORANGE = '#A3501F'
 // The message box: near black, a step off the page's pure black.
 export const BOX = '#0C0C0C'
 // Paper White: the page a soft white, the message box pure white.
 export const PAGE_LIGHT = '#F7F7F7'
+// Paper White's bubbles: the send button's own orange, with black text (white
+// on it is too faint for the app, which then drops the colour).
+export const ORANGE_LIGHT = '#D97757'
+export const INK_LIGHT = '#000000'
 export const BOX_LIGHT = '#FFFFFF'
 // The ↑ (send) and ☰ (templates) buttons and the deck's dash: white on Jet
 // Black (and with the theme off, as before), black on Paper White.
@@ -91,11 +98,14 @@ export const paperWhite = makeColors({
   },
 })
 
-const BUBBLE = { backgroundColor: ORANGE, color: '#FFFFFF', fontWeight: 'medium', radius: 22 } as const
+// Claude's replies: plain text with no box, so the bubbles stay the only
+// coloured blocks, and headings in an orange. Tool-call rows get a faint
+// orange tint, so Claude's work stands apart from its answers.
+type Reply = { ink: string; heading: string; toolBg: string; toolInk: string }
 
 // Your message bubbles: their own colour, and a style rule as well, in case
 // the app reads one and not the other.
-function withBubbles(made: ReturnType<typeof makeColors>, mode: 'dark' | 'light'): ThemeSetArgs {
+function withBubbles(made: ReturnType<typeof makeColors>, mode: 'dark' | 'light', bg: string, ink: string, weight: 'regular' | 'medium', reply: Reply): ThemeSetArgs {
   return {
     colors: {
       ...made.theme,
@@ -103,18 +113,30 @@ function withBubbles(made: ReturnType<typeof makeColors>, mode: 'dark' | 'light'
         ...made.theme.inputs,
         [mode]: {
           ...(made.theme.inputs?.[mode] ?? {}),
-          'bg-user-message': ORANGE,
-          'text-user-message': '#FFFFFF',
+          'bg-user-message': bg,
+          'text-user-message': ink,
         },
       },
     } as ThemeSetArgs['colors'],
     overrideColorScheme: mode,
-    style: { UserMessage: BUBBLE },
+    style: {
+      UserMessage: { backgroundColor: bg, color: ink, fontWeight: weight, radius: 22 },
+      AssistantMessage: { color: reply.ink, fontWeight: 'regular', lineHeight: 24 },
+      Heading: { color: reply.heading, fontWeight: 'semibold' },
+      ToolUse: { backgroundColor: reply.toolBg, color: reply.toolInk, radius: 10 },
+    },
   }
 }
 
-export const LOOK: ThemeSetArgs = withBubbles(jetBlack, 'dark')
-export const LOOK_LIGHT: ThemeSetArgs = withBubbles(paperWhite, 'light')
+// Replies: pure white on black, pure black on white; headings in the other
+// theme's orange, each readable on its page. Tool rows: a dark orange wash
+// with light orange words on black (8.6:1), a pale orange wash with dark
+// orange words on white (4.9:1).
+export const REPLY_DARK: Reply = { ink: '#FFFFFF', heading: '#D97757', toolBg: '#1F120B', toolInk: '#E8A27F' }
+export const REPLY_LIGHT: Reply = { ink: '#000000', heading: '#A3501F', toolBg: '#FBEDE5', toolInk: '#A3501F' }
+
+export const LOOK: ThemeSetArgs = withBubbles(jetBlack, 'dark', ORANGE, '#FFFFFF', 'medium', REPLY_DARK)
+export const LOOK_LIGHT: ThemeSetArgs = withBubbles(paperWhite, 'light', ORANGE_LIGHT, INK_LIGHT, 'medium', REPLY_LIGHT)
 const LOOKS = { dark: { made: jetBlack, set: LOOK, name: 'Jet Black' }, light: { made: paperWhite, set: LOOK_LIGHT, name: 'Paper White' } }
 
 // Sets the look while the mod and its theme are on, else clears it; says so
@@ -326,25 +348,32 @@ async function togglePopup($: EngineInterface, open?: boolean): Promise<void> {
   await update($, popupAtom, was => open ?? !was)
 }
 
-// A click puts the template in the message box, over what was there.
+// A click sends the template to Claude as your own message, and closes the
+// pop-up. The message box is left as it was.
 async function useTemplate($: EngineInterface, text: string): Promise<void> {
-  const filled = await $.prompt.fill({ text, mode: 'replace' })
-  if (!filled.isFilled) $.ui.toast("deskit: the message box didn't take the template")
-  else await togglePopup($, false)
+  await $.prompt.submit({ text, asUser: true, consent: 'Pressed a deskit template' })
+  await safely(() => togglePopup($, false))
+}
+
+async function toggleExpanded($: EngineInterface, text: string): Promise<void> {
+  await update($, expandedAtom, was => (was.includes(text) ? was.filter(t => t !== text) : [...was, text]))
 }
 
 // The Templates pop-up, drawn in the band above the message box: a field to
-// add one, then each template, a click putting it in the box, ✕ removing it.
+// add one, then each template: a click sends it, ▸ shows a long one whole
+// (▾ folds it back), ✕ removes it.
 async function templatesView($: EngineInterface, e: RenderInput<'AbovePrompt', 'desktop'>) {
   const { Box, Button, Input, Text } = $.ui.resolve(e)
   const columns = e.props.bodyColumns
     const list = await read($, templatesAtom)
     const draft = await read($, draftAtom)
+    const expanded = await read($, expandedAtom)
     const width = Math.max(20, Math.min(columns, 90) - 10)
     const fit = (text: string) => {
       const line = text.replace(/\s+/g, ' ')
       return line.length <= width ? line : `${line.slice(0, width - 1)}…`
     }
+    const isLong = (text: string) => text.includes('\n') || text.replace(/\s+/g, ' ').length > width
     return (
       <Box key="templates" flexDirection="column" paddingX={1} rowGap={1} width="100%">
         <Box key="head" flexDirection="row" justifyContent="space-between">
@@ -373,14 +402,23 @@ async function templatesView($: EngineInterface, e: RenderInput<'AbovePrompt', '
         />
         {list.length === 0 ? (
           <Text key="empty" dimColor>
-            No templates yet. Add one above; a click puts it in the message box.
+            No templates yet. Add one above; a click sends it to Claude.
           </Text>
         ) : (
           <Box key="list" flexDirection="column" rowGap={1}>
-            {list.map((text, i) => (
-              <Box key={`t${i}`} flexDirection="row" justifyContent="space-between" columnGap={1}>
+            {list.map((text, i) => {
+              const isOpen = expanded.includes(text)
+              return (
+              <Box key={`t${i}`} flexDirection="row" justifyContent="space-between" alignItems="flex-start" columnGap={1}>
+                {isLong(text) && (
+                  <Button key={`more${i}`} plain onPress={() => void safely(() => toggleExpanded($, text))}>
+                    <Text key="fold" dimColor>
+                      {isOpen ? '▾' : '▸'}
+                    </Text>
+                  </Button>
+                )}
                 <Button key={`use${i}`} plain onPress={() => void safely(() => useTemplate($, text))}>
-                  <Text key="text">{fit(text)}</Text>
+                  <Text key="text">{isOpen ? text : fit(text)}</Text>
                 </Button>
                 <Button
                   key={`del${i}`}
@@ -392,7 +430,8 @@ async function templatesView($: EngineInterface, e: RenderInput<'AbovePrompt', '
                   </Text>
                 </Button>
               </Box>
-            ))}
+              )
+            })}
           </Box>
         )}
       </Box>

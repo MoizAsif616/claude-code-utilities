@@ -14,6 +14,6 @@ export type Switches = { mod: boolean; theme: boolean; look: 'dark' | 'light' }
 
 declare module 'claude-code' {
   interface PluginState {
-    deskit: { usage: Usage; cache: Cache; clock: Clock; place: Place; switches: Switches; templates: string[]; draft: string; popup: boolean }
+    deskit: { usage: Usage; cache: Cache; clock: Clock; place: Place; switches: Switches; templates: string[]; draft: string; popup: boolean; expanded: string[] }
   }
 }
