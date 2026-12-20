@@ -8,7 +8,7 @@ A Claude Code mod for the **desktop app only** (it does nothing in the terminal,
   - Claude's replies: pure white text on Jet Black, pure black on Paper White, orange semibold headings, and tool-call rows tinted orange.
 - **Under the message box**: the context window's fill and the prompt cache's time left, coloured as they rise or run down.
 - **↑ button**: sends what is in the message box as your message, leaving dictation running.
-- **☰ button**: opens your saved prompt templates above the message box; a click sends one to Claude, and ▸ shows a long one whole.
+- **☰ button**: opens your saved prompt templates above the message box; a click sends one to Claude (or runs it, if it is a slash command), and ▸ shows a long one whole.
 
 ## Commands
 

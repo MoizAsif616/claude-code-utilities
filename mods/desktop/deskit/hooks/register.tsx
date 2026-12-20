@@ -348,10 +348,43 @@ async function togglePopup($: EngineInterface, open?: boolean): Promise<void> {
   await update($, popupAtom, was => open ?? !was)
 }
 
-// A click sends the template to Claude as your own message, and closes the
-// pop-up. The message box is left as it was.
+// "/review the diff" → { command: 'review', args: 'the diff' }; anything not
+// starting with a slash is a plain message.
+export function slashCommand(text: string): { command: string; args: string } | undefined {
+  const m = /^\/(\S+)\s*([\s\S]*)$/.exec(text.trim())
+  return m === null ? undefined : { command: m[1] ?? '', args: (m[2] ?? '').trim() }
+}
+
+// A click sends the template to Claude as your own message, or runs it when
+// it is a slash command (the app won't send "/..." as a message), and closes
+// the pop-up. The message box is left as it was.
 async function useTemplate($: EngineInterface, text: string): Promise<void> {
-  await $.prompt.submit({ text, asUser: true, consent: 'Pressed a deskit template' })
+  const slash = slashCommand(text)
+  if (slash !== undefined) {
+    try {
+      await safely(() => togglePopup($, false))
+      // The app writes a command's line into the chat only once it finishes, so
+      // the line goes in first, as a notice, the way a typed command shows.
+      await safely(() =>
+        $.session.append({ message: { type: 'system', content: [{ type: 'text', text: text.trim() }] } }),
+      )
+      await $.command.run(slash)
+    } catch (err) {
+      $.ui.toast(`deskit: /${slash.command} didn't run: ${err instanceof Error ? err.message : String(err)}`)
+    }
+    return
+  }
+  let sent
+  try {
+    sent = await $.prompt.submit({ text, asUser: true, consent: 'Pressed a deskit template' })
+  } catch (err) {
+    $.ui.toast(`deskit: the template wasn't sent: ${err instanceof Error ? err.message : String(err)}`)
+    return
+  }
+  if (sent.drop !== undefined) {
+    $.ui.toast(`deskit: the template wasn't sent: ${sent.drop}`)
+    return
+  }
   await safely(() => togglePopup($, false))
 }
 
@@ -409,7 +442,14 @@ async function templatesView($: EngineInterface, e: RenderInput<'AbovePrompt', '
             {list.map((text, i) => {
               const isOpen = expanded.includes(text)
               return (
-              <Box key={`t${i}`} flexDirection="row" justifyContent="space-between" alignItems="flex-start" columnGap={1}>
+              // Every template starts at the left edge; ▸ (when it is long)
+              // and ✕ sit together at the right.
+              <Box key={`t${i}`} flexDirection="row" alignItems="flex-start" columnGap={1} width="100%">
+                <Box key={`left${i}`} flexDirection="row" flexGrow={1} flexShrink={1} justifyContent="flex-start">
+                  <Button key={`use${i}`} plain onPress={() => void useTemplate($, text)}>
+                    <Text key="text">{isOpen ? text : fit(text)}</Text>
+                  </Button>
+                </Box>
                 {isLong(text) && (
                   <Button key={`more${i}`} plain onPress={() => void safely(() => toggleExpanded($, text))}>
                     <Text key="fold" dimColor>
@@ -417,9 +457,6 @@ async function templatesView($: EngineInterface, e: RenderInput<'AbovePrompt', '
                     </Text>
                   </Button>
                 )}
-                <Button key={`use${i}`} plain onPress={() => void safely(() => useTemplate($, text))}>
-                  <Text key="text">{isOpen ? text : fit(text)}</Text>
-                </Button>
                 <Button
                   key={`del${i}`}
                   plain

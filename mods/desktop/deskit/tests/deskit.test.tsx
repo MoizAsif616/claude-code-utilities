@@ -1,6 +1,6 @@
 import { expect, test } from 'claude-code/testing'
 
-import { BOX, BOX_LIGHT, LOOK, LOOK_LIGHT, ORANGE, ORANGE_LIGHT, jetBlack, paperWhite, remainderAfter, withTemplate } from '../hooks/register'
+import { BOX, BOX_LIGHT, LOOK, LOOK_LIGHT, ORANGE, ORANGE_LIGHT, jetBlack, paperWhite, remainderAfter, slashCommand, withTemplate } from '../hooks/register'
 
 const BAND = {
   plugin: 'deskit',
@@ -182,5 +182,45 @@ test('a long template folds to one line and ▸ shows it whole', async ($, on) =
   expect((await band.find({ type: 'Text', text: /…$/ }))?.text.endsWith('…')).toBe(true)
   await band.press({ key: 'more1' })
   expect((await band.find({ type: 'Text', text: long }))?.text).toBe(long)
+  await band.unmount()
+})
+
+test('a slash-command template runs as the command', () => {
+  expect(slashCommand('/compact')).toEqual({ command: 'compact', args: '' })
+  expect(slashCommand('  /review the diff  ')).toEqual({ command: 'review', args: 'the diff' })
+  expect(slashCommand('Review this diff')).toBeUndefined()
+})
+
+test('clicking a slash template runs it, not a message', async ($, on) => {
+  const ran: string[] = []
+  const sent: string[] = []
+  on('clock.now', () => ({ value: 1000 }))
+  on('state.get', (_, e, next) => {
+    const key = (e as { key?: string }).key
+    if (key === 'templates') return { value: { value: ['/compact keep the plan'], version: 1 } }
+    if (key === 'popup') return { value: { value: true, version: 1 } }
+    return next(e)
+  })
+  on('command.run', (_, e) => {
+    const x = e as { command: string; args: string }
+    ran.push(`${x.command}|${x.args}`)
+    return { text: 'ok' }
+  })
+  on('prompt.submit', (_, e) => {
+    const text = (e as { text: string }).text
+    sent.push(text)
+    return { text }
+  })
+  const order: string[] = []
+  on('session.append', (_, e, next) => {
+    const m = (e as { message: { type: string; content: { text: string }[] } }).message
+    order.push(`notice:${m.content[0]?.text}`)
+    return next(e)
+  })
+  const band = await $.ui.mount({ ...BAND, surface: 'desktop' })
+  await band.press({ key: 'use0' })
+  expect(order).toEqual(['notice:/compact keep the plan'])
+  expect(ran).toEqual(['compact|keep the plan'])
+  expect(sent).toEqual([])
   await band.unmount()
 })
