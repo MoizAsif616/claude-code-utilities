@@ -1,6 +1,6 @@
 {
   "name": "deskit",
-  "version": "0.2.9",
+  "version": "0.2.10",
   "description": "Claude Code desktop app only: Jet Black and Paper White themes with orange message bubbles, context and cache readings under the message box, a send button and saved prompt templates",
   "types": "./types/index.d.ts",
   "userConfig": {

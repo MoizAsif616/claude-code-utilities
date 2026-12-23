@@ -355,34 +355,18 @@ export function slashCommand(text: string): { command: string; args: string } | 
   return m === null ? undefined : { command: m[1] ?? '', args: (m[2] ?? '').trim() }
 }
 
-// A click sends the template to Claude as your own message, or runs it when
-// it is a slash command (the app won't send "/..." as a message), and closes
-// the pop-up. The message box is left as it was.
+// A click puts the template in the message box, in place of what was there,
+// and closes the pop-up. Nothing is sent or run: you send it yourself.
 async function useTemplate($: EngineInterface, text: string): Promise<void> {
-  const slash = slashCommand(text)
-  if (slash !== undefined) {
-    try {
-      await safely(() => togglePopup($, false))
-      // The app writes a command's line into the chat only once it finishes, so
-      // the line goes in first, as a notice, the way a typed command shows.
-      await safely(() =>
-        $.session.append({ message: { type: 'system', content: [{ type: 'text', text: text.trim() }] } }),
-      )
-      await $.command.run(slash)
-    } catch (err) {
-      $.ui.toast(`deskit: /${slash.command} didn't run: ${err instanceof Error ? err.message : String(err)}`)
-    }
-    return
-  }
-  let sent
+  let filled
   try {
-    sent = await $.prompt.submit({ text, asUser: true, consent: 'Pressed a deskit template' })
+    filled = await $.prompt.fill({ text, mode: 'replace' })
   } catch (err) {
-    $.ui.toast(`deskit: the template wasn't sent: ${err instanceof Error ? err.message : String(err)}`)
+    $.ui.toast(`deskit: the template wasn't placed: ${err instanceof Error ? err.message : String(err)}`)
     return
   }
-  if (sent.drop !== undefined) {
-    $.ui.toast(`deskit: the template wasn't sent: ${sent.drop}`)
+  if (!filled.isFilled) {
+    $.ui.toast("deskit: the template wasn't placed in the message box")
     return
   }
   await safely(() => togglePopup($, false))
@@ -393,7 +377,7 @@ async function toggleExpanded($: EngineInterface, text: string): Promise<void> {
 }
 
 // The Templates pop-up, drawn in the band above the message box: a field to
-// add one, then each template: a click sends it, ▸ shows a long one whole
+// add one, then each template: a click puts it in the message box, ▸ shows a long one whole
 // (▾ folds it back), ✕ removes it.
 async function templatesView($: EngineInterface, e: RenderInput<'AbovePrompt', 'desktop'>) {
   const { Box, Button, Input, Text } = $.ui.resolve(e)

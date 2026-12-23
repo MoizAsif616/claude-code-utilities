@@ -141,7 +141,7 @@ test('a template is added once, never blank', () => {
   expect(withTemplate(['/compact'], '   ')).toEqual(['/compact'])
 })
 
-test('a click on a template sends it to Claude and leaves the message box alone', async ($, on) => {
+test('a click on a template puts it in the message box and sends nothing', async ($, on) => {
   let box = 'old draft'
   const sent: string[] = []
   on('clock.now', () => ({ value: 1000 }))
@@ -163,8 +163,8 @@ test('a click on a template sends it to Claude and leaves the message box alone'
   const band = await $.ui.mount({ ...BAND, surface: 'desktop' })
   expect((await band.find({ type: 'Text', text: /Review this diff/ }))?.text).toBe('Review this diff for bugs')
   await band.press({ key: 'use0' })
-  expect(sent).toEqual(['Review this diff for bugs'])
-  expect(box).toBe('old draft')
+  expect(box).toBe('Review this diff for bugs')
+  expect(sent).toEqual([])
   await band.unmount()
 })
 
@@ -191,7 +191,8 @@ test('a slash-command template runs as the command', () => {
   expect(slashCommand('Review this diff')).toBeUndefined()
 })
 
-test('clicking a slash template runs it, not a message', async ($, on) => {
+test('clicking a slash template puts it in the box, not runs it', async ($, on) => {
+  let box = ''
   const ran: string[] = []
   const sent: string[] = []
   on('clock.now', () => ({ value: 1000 }))
@@ -200,6 +201,10 @@ test('clicking a slash template runs it, not a message', async ($, on) => {
     if (key === 'templates') return { value: { value: ['/compact keep the plan'], version: 1 } }
     if (key === 'popup') return { value: { value: true, version: 1 } }
     return next(e)
+  })
+  on('prompt.fill', (_, e) => {
+    box = (e as { text: string }).text
+    return { isFilled: true, text: box, cursor: box.length }
   })
   on('command.run', (_, e) => {
     const x = e as { command: string; args: string }
@@ -211,16 +216,10 @@ test('clicking a slash template runs it, not a message', async ($, on) => {
     sent.push(text)
     return { text }
   })
-  const order: string[] = []
-  on('session.append', (_, e, next) => {
-    const m = (e as { message: { type: string; content: { text: string }[] } }).message
-    order.push(`notice:${m.content[0]?.text}`)
-    return next(e)
-  })
   const band = await $.ui.mount({ ...BAND, surface: 'desktop' })
   await band.press({ key: 'use0' })
-  expect(order).toEqual(['notice:/compact keep the plan'])
-  expect(ran).toEqual(['compact|keep the plan'])
+  expect(box).toBe('/compact keep the plan')
+  expect(ran).toEqual([])
   expect(sent).toEqual([])
   await band.unmount()
 })
