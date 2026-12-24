@@ -35,6 +35,10 @@ const TEMPLATES_KEY = 'templates'
 const popupAtom = atom({ plugin: 'deskit', key: 'popup' } as const, false)
 // The long templates shown whole in the pop-up.
 const expandedAtom = atom({ plugin: 'deskit', key: 'expanded' } as const, [] as string[])
+// Whether the app has drawn the mode labels' place this session: it does only
+// while a mode (focus and the like) is on. Until it does, the deck takes the hint
+// line; the hint line's next redraw (the deck's clock ticks) gives it up.
+let hasModeSpot = false
 // The side panel an earlier version opened, closed at start if still up.
 const OLD_PANE = 'deskit-templates'
 
@@ -459,6 +463,55 @@ async function templatesView($: EngineInterface, e: RenderInput<'AbovePrompt', '
     )
 }
 
+// The footer deck: the label the app had there (mode labels or the hint), ↑ and
+// ☰, then the context's percentage and the cache's time, told apart by colour alone.
+async function footerDeck($: EngineInterface, e: RenderInput<'SessionMode' | 'PromptHint', 'desktop'>, modes: string) {
+  const { Box, Button, Text } = $.ui.resolve(e)
+  const usage = await read($, usageAtom)
+  const cache = await read($, cacheAtom)
+  const clock = await read($, clockAtom)
+  const now = clock.now > 0 ? clock.now : await $.clock.now()
+  const remaining = cache.touchedAt === null ? 0 : cache.touchedAt + ttlMs - now
+  const isWarm = remaining > 0
+  const ctxColor = usage.context === null ? undefined : contextColor(usage.context)
+  return (
+    <Box key="deskit-footer" flexDirection="row" columnGap={2} alignItems="center" flexShrink={0}>
+      {modes !== '' && (
+        <Text key="modes" dimColor>
+          {modes}
+        </Text>
+      )}
+      {/* The app draws this row's buttons first, ahead of its words, wherever
+          they stand: so both sit at the left, ↑ then ☰. Each holds its glyph
+          alone, so it sits centred in the app's box. */}
+      <Button key="send" plain onPress={() => void safely(() => sendDraft($))}>
+        <Text key="arrow" color={buttonColor} bold>
+          ↑
+        </Text>
+      </Button>
+      <Button key="templates" plain onPress={() => void safely(() => togglePopup($))}>
+        <Text key="menu" color={buttonColor} bold size="heading">
+          ☰
+        </Text>
+      </Button>
+      <Text key="gap-send" dimColor>
+        {`${SPACE}${SPACE}`}
+      </Text>
+      <Box key="readings" flexDirection="row" flexShrink={0}>
+        <Text key="percent" color={ctxColor} bold>
+          {usage.context === null ? '–' : `${Math.round(usage.context)}%`}
+        </Text>
+        <Text key="dash" color={buttonColor}>
+          {`${SPACE}-${SPACE}`}
+        </Text>
+        <Text key="time" color={isWarm ? cacheColor(remaining) : COLD} bold={isWarm}>
+          {isWarm ? warmth(remaining) : 'cold'}
+        </Text>
+      </Box>
+    </Box>
+  )
+}
+
 export const register: Register = (on, options) => {
   ttlMs = (options as Record<string, unknown>)['cacheTtl'] === '5m' ? 300000 : 3600000
 
@@ -593,56 +646,22 @@ export const register: Register = (on, options) => {
     return { text: `deskit deck: ${want} the message box.` }
   })
 
-  // The deck under the message box, at the footer's right after its mode
-  // labels: the context's percentage and the cache's time, told apart by colour alone.
+  // The deck under the message box, at the footer's right with the mode labels,
+  // beside the model and effort. The app draws that place only while a mode is on.
   on('ui.render', { component: 'SessionMode' }, async ($, e, next) => {
     if (!isLookSet && e.surface === 'desktop') void safely(() => setLook($))
-    if (e.surface !== 'desktop' || !(await read($, switchesAtom)).mod || (await read($, placeAtom)) !== 'below') return next(e)
-    const { Box, Button, Text } = $.ui.resolve(e)
-    const usage = await read($, usageAtom)
-    const cache = await read($, cacheAtom)
-    const clock = await read($, clockAtom)
-    const now = clock.now > 0 ? clock.now : await $.clock.now()
-    const remaining = cache.touchedAt === null ? 0 : cache.touchedAt + ttlMs - now
-    const isWarm = remaining > 0
-    const modes = e.props.modes.join(' & ')
-    const ctxColor = usage.context === null ? undefined : contextColor(usage.context)
-    return (
-      <Box key="deskit-footer" flexDirection="row" columnGap={2} alignItems="center" flexShrink={0}>
-        {modes !== '' && (
-          <Text key="modes" dimColor>
-            {modes}
-          </Text>
-        )}
-        {/* The app draws this row's buttons first, ahead of its words, wherever
-            they stand: so both sit at the left, ↑ then ☰. Each holds its glyph
-            alone, so it sits centred in the app's box. */}
-        <Button key="send" plain onPress={() => void safely(() => sendDraft($))}>
-          <Text key="arrow" color={buttonColor} bold>
-            ↑
-          </Text>
-        </Button>
-        <Button key="templates" plain onPress={() => void safely(() => togglePopup($))}>
-          <Text key="menu" color={buttonColor} bold size="heading">
-            ☰
-          </Text>
-        </Button>
-        <Text key="gap-send" dimColor>
-          {`${SPACE}${SPACE}`}
-        </Text>
-        <Box key="readings" flexDirection="row" flexShrink={0}>
-          <Text key="percent" color={ctxColor} bold>
-            {usage.context === null ? '–' : `${Math.round(usage.context)}%`}
-          </Text>
-          <Text key="dash" color={buttonColor}>
-            {`${SPACE}-${SPACE}`}
-          </Text>
-          <Text key="time" color={isWarm ? cacheColor(remaining) : COLD} bold={isWarm}>
-            {isWarm ? warmth(remaining) : 'cold'}
-          </Text>
-        </Box>
-      </Box>
-    )
+    if (e.surface !== 'desktop') return next(e)
+    hasModeSpot = true
+    if (!(await read($, switchesAtom)).mod || (await read($, placeAtom)) !== 'below') return next(e)
+    return footerDeck($, e, e.props.modes.join(' & '))
+  })
+
+  // With no mode on, the mode labels' place isn't drawn, so the deck takes the
+  // hint line under the message box instead.
+  on('ui.render', { component: 'PromptHint' }, async ($, e, next) => {
+    if (e.surface !== 'desktop' || hasModeSpot) return next(e)
+    if (!(await read($, switchesAtom)).mod || (await read($, placeAtom)) !== 'below') return next(e)
+    return footerDeck($, e, e.props.hint.trim())
   })
 
   on('command.run', { command: 'deskit-templates' }, async $ => {

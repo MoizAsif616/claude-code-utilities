@@ -80,7 +80,7 @@ test('by default the deck draws under the message box, not above it', async ($, 
     const { Text } = $.ui.resolve(e)
     return <Text>engine</Text>
   })
-  const footer = await $.ui.mount({ plugin: 'deskit', component: 'SessionMode', props: { modes: [] }, surface: 'desktop' })
+  const footer = await $.ui.mount({ plugin: 'deskit', component: 'PromptHint', props: { hint: '', isDraft: false, isWorking: false }, surface: 'desktop' })
   expect((await footer.find({ type: 'Text', text: /^42%$/ }))?.text).toBe('42%')
   expect(await footer.find({ type: 'Text', text: /[▰▱⏳❄]/ })).toBeUndefined()
   expect((await footer.find({ type: 'Text', text: /^cold$/ }))?.text).toBe('cold')
@@ -103,7 +103,7 @@ test('/deskit off hands the footer back to the app', async ($, on) => {
     const { Text } = $.ui.resolve(e)
     return <Text>engine</Text>
   })
-  const footer = await $.ui.mount({ plugin: 'deskit', component: 'SessionMode', props: { modes: [] }, surface: 'desktop' })
+  const footer = await $.ui.mount({ plugin: 'deskit', component: 'PromptHint', props: { hint: '', isDraft: false, isWorking: false }, surface: 'desktop' })
   expect((await footer.find({ type: 'Text', text: /engine/ }))?.text).toBe('engine')
   await footer.unmount()
 })
@@ -128,7 +128,7 @@ test('the send button sits in the deck under the box and sends the draft as your
     sent.push(text)
     return { text }
   })
-  const footer = await $.ui.mount({ plugin: 'deskit', component: 'SessionMode', props: { modes: [] }, surface: 'desktop' })
+  const footer = await $.ui.mount({ plugin: 'deskit', component: 'PromptHint', props: { hint: '', isDraft: false, isWorking: false }, surface: 'desktop' })
   await footer.press({ key: 'send' })
   expect(sent).toEqual(['fix the bug'])
   expect(box).toBe('')
